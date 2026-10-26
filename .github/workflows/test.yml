@@ -1,0 +1,59 @@
+name: Test
+
+on:
+  workflow_call:
+    inputs:
+      poppet:
+        description: Check out poppet-run/poppet beside the repository, for packages that resolve Poppet from ../poppet.
+        type: boolean
+        default: false
+      timings-file:
+        description: A test timings file, relative to the repository, to cache between runs.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.poppet && github.event.repository.name || '.' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: ${{ inputs.poppet && github.event.repository.name || '' }}
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        if: inputs.poppet
+        with:
+          repository: poppet-run/poppet
+          path: poppet
+          persist-credentials: false
+      # Every Poppet repository pins Bun in mise.toml, which setup-bun cannot read.
+      - id: bun
+        run: |
+          version=$(sed -n 's/^bun *= *"\(.*\)"$/\1/p' mise.toml)
+          test -n "$version" || { echo "::error::Pin bun in mise.toml."; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ steps.bun.outputs.version }}
+      - if: inputs.poppet
+        run: bun install --frozen-lockfile
+        working-directory: ${{ github.workspace }}/poppet
+      # A package without a lockfile has no dependencies of its own to install.
+      - run: if [ -f bun.lock ]; then bun install --frozen-lockfile; fi
+      - uses: actions/cache@v5
+        if: inputs.timings-file != ''
+        with:
+          path: ${{ inputs.poppet && format('{0}/', github.event.repository.name) || '' }}${{ inputs.timings-file }}
+          key: test-timings-${{ runner.os }}-${{ steps.bun.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            test-timings-${{ runner.os }}-${{ steps.bun.outputs.version }}-
+      - run: bun run test
+        env:
+          # Keep disposable SQLite fixtures off the shared runner disk.
+          TMPDIR: /dev/shm
