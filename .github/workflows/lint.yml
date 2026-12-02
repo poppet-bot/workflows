@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       poppet:
-        description: Check out poppet-run/poppet beside the repository, for packages that resolve Poppet from ../poppet.
+        description: Check out poppet-bot/poppet beside the repository, for packages that resolve Poppet from ../poppet.
         type: boolean
         default: false
 
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v6
         if: inputs.poppet
         with:
-          repository: poppet-run/poppet
+          repository: poppet-bot/poppet
           path: poppet
           persist-credentials: false
       # Every Poppet repository pins Bun in mise.toml, which setup-bun cannot read.
